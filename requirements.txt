@@ -2,3 +2,7 @@ langgraph>=0.2.0
 pytest>=8.0.0
 fastapi>=0.110.0
 uvicorn>=0.29.0
+mcp>=2.0.0
+langchain-google-genai>=2.0.0
+python-dotenv>=1.0.0
+truststore>=0.10.0

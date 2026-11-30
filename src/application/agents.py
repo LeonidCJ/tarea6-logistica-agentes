@@ -1,9 +1,12 @@
 from src.domain.models import (
-    HIGH_VALUE_THRESHOLD_USD,
-    IncidentType,
     LogisticsState,
-    Severity,
+    apply_triage_guardrails,
+    default_resolution_steps,
     requires_human_review,
+)
+from src.infrastructure.llm_client import (
+    classify_incident_with_llm,
+    draft_steps_with_llm,
 )
 from src.infrastructure.mcp_tools import (
     mcp_check_warehouse_stock,
@@ -14,22 +17,32 @@ from src.infrastructure.mcp_tools import (
 
 
 def logistics_triage_agent(state: LogisticsState) -> dict:
-    """Agente 1: Analiza el reporte, consulta MCP y diagnostica severidad."""
-    text = state["report"].lower()
+    """Agente 1: Consulta MCP/SQLite, analiza con Gemini (o fallback) y diagnostica severidad."""
     info = mcp_get_shipment_status(state["shipment_id"])
+    report = state["report"]
 
-    if (
-        any(k in text for k in ["roto", "dañado", "abierto", "mal estado"])
-        or info["value_usd"] >= HIGH_VALUE_THRESHOLD_USD
-    ):
-        incident_type: IncidentType = "reemplazo"
-        severity: Severity = "alta"
-    elif any(k in text for k in ["retraso", "tarde", "demora", "no llega"]):
-        incident_type = "reprogramacion"
-        severity = "media" if info["delay_days"] >= 2 else "baja"
+    llm_result = (
+        classify_incident_with_llm(report, state["shipment_id"], info)
+        if report.strip()
+        else None
+    )
+
+    if llm_result is not None:
+        llm_type, llm_severity, rationale, model_name = llm_result
+        engine = model_name
     else:
-        incident_type = "consulta_estado"
-        severity = "baja"
+        llm_type = None
+        llm_severity = None
+        rationale = "Clasificación por reglas de dominio (sin llamada LLM)."
+        engine = "reglas_locales (fallback)"
+
+    incident_type, severity = apply_triage_guardrails(
+        report=report,
+        value_usd=float(info["value_usd"]),
+        delay_days=int(info["delay_days"]),
+        llm_type=llm_type,
+        llm_severity=llm_severity,
+    )
 
     stock = mcp_check_warehouse_stock(incident_type)
     diagnosis = (
@@ -40,13 +53,35 @@ def logistics_triage_agent(state: LogisticsState) -> dict:
         "incident_type": incident_type,
         "severity": severity,
         "diagnosis": diagnosis,
+        "engine": engine,
+        "triage_rationale": rationale,
     }
 
 
 def resolution_agent(state: LogisticsState) -> dict:
-    """Agente 2: Diseña la propuesta de solución y evalúa pausa HITL."""
+    """Agente 2: Redacta borrador en SQLite vía MCP y evalúa pausa HITL."""
+    llm_steps = draft_steps_with_llm(
+        shipment_id=state["shipment_id"],
+        report=state["report"],
+        diagnosis=state["diagnosis"],
+        incident_type=state["incident_type"],
+        severity=state["severity"],
+    )
+
+    if llm_steps is not None:
+        steps, model_name = llm_steps
+        engine = state.get("engine") or model_name
+    else:
+        steps = default_resolution_steps(
+            state["shipment_id"], state["incident_type"], state["severity"]
+        )
+        engine = state.get("engine") or "reglas_locales (fallback)"
+
     plan = mcp_draft_resolution_plan(
-        state["shipment_id"], state["incident_type"], state["severity"]
+        state["shipment_id"],
+        state["incident_type"],
+        state["severity"],
+        steps=steps,
     )
     needs_hitl = requires_human_review(state["severity"])
 
@@ -63,4 +98,5 @@ def resolution_agent(state: LogisticsState) -> dict:
         "draft_plan": plan,
         "requires_hitl": needs_hitl,
         "final_response": msg,
+        "engine": engine,
     }

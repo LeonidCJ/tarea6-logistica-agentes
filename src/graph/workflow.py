@@ -6,7 +6,10 @@ from langgraph.types import interrupt
 
 from src.application.agents import logistics_triage_agent, resolution_agent
 from src.domain.models import LogisticsState
-from src.infrastructure.mcp_tools import mcp_execute_dispatch_update
+from src.infrastructure.mcp_tools import (
+    mcp_execute_dispatch_update,
+    mcp_reject_resolution_plan,
+)
 
 
 def route_after_resolution(state: LogisticsState) -> Literal["hitl_review", "__end__"]:
@@ -29,6 +32,7 @@ def hitl_review(state: LogisticsState) -> dict:
         out = mcp_execute_dispatch_update(state["draft_plan"])
         final = f"{state['final_response']} -> {out}"
     else:
+        mcp_reject_resolution_plan(state["draft_plan"])
         final = (
             f"{state['final_response']} -> "
             "Caso enviado a revisión manual del supervisor."
