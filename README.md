@@ -1,6 +1,6 @@
 # Tarea 6 — Sistema Agéntico Multiagente para Logística
 
-Sistema multiagente en **LangGraph** para atención de incidencias de envío, con servidor **MCP real** (`MCPServer` del SDK oficial + **SQLite**), integración con **Google Gemini** (`gemini-2.5-flash` con fallback determinístico), memoria por hilo (`InMemorySaver` + `thread_id`) y aprobación humana (**HITL** con `interrupt()` + `Command(resume=...)`).
+Sistema multiagente en **LangGraph** para atención de incidencias de envío, con servidor **MCP real** (`MCPServer` del SDK oficial + **SQLite**), integración con **Google Gemini** (`gemini-3.8-flash` con fallback determinístico), memoria por hilo (`InMemorySaver` + `thread_id`) y aprobación humana (**HITL** con `interrupt()` + `Command(resume=...)`).
 
 ## Arquitectura Multiagente
 
@@ -77,7 +77,7 @@ Edita `.env` y pega tu clave gratuita de Google AI Studio:
 
 ```env
 GEMINI_API_KEY=tu_api_key_aqui
-GEMINI_MODEL=gemini-2.5-flash
+GEMINI_MODEL=gemini-3.8-flash
 ```
 
 *(Si no se define `GEMINI_API_KEY`, el sistema funciona con el motor determinístico de fallback manteniendo activas las tools MCP + SQLite).*
@@ -94,5 +94,5 @@ python -m src.infrastructure.mcp_server                     # Servidor MCP stand
 ### Despliegue en Render
 - **Build Command:** `pip install -r requirements.txt`
 - **Start Command:** `uvicorn src.presentation.web_app:app --host 0.0.0.0 --port $PORT`
-- **Environment Variables:** `GEMINI_API_KEY` (y opcionalmente `GEMINI_MODEL=gemini-2.5-flash`).
+- **Environment Variables:** `GEMINI_API_KEY` (y opcionalmente `GEMINI_MODEL=gemini-3.8-flash`).
 - **Health Check Path:** `/health`
