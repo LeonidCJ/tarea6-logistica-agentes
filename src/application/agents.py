@@ -7,6 +7,7 @@ from src.domain.models import (
 from src.infrastructure.llm_client import (
     classify_incident_with_llm,
     draft_steps_with_llm,
+    get_last_llm_error,
 )
 from src.infrastructure.mcp_tools import (
     mcp_check_warehouse_stock,
@@ -33,7 +34,12 @@ def logistics_triage_agent(state: LogisticsState) -> dict:
     else:
         llm_type = None
         llm_severity = None
-        rationale = "Clasificación por reglas de dominio (sin llamada LLM)."
+        err = get_last_llm_error()
+        rationale = (
+            f"Fallback local tras error en Gemini ({err})."
+            if err
+            else "Clasificación por reglas de dominio (sin llamada LLM)."
+        )
         engine = "reglas_locales (fallback)"
 
     incident_type, severity = apply_triage_guardrails(
